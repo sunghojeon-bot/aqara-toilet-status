@@ -224,9 +224,15 @@
     main { padding: 12px 18px 50px; }
     .clock .time { font-size: 1.3rem; }
   }
+  /* 절전 모드 오버레이 */
+  .sleep { position: fixed; inset: 0; z-index: 99; background: rgba(5,8,12,.92); display: grid; place-items: center; text-align: center; }
+  .sleep[hidden] { display: none; }
+  .sleep .z { font-size: 2rem; font-weight: 800; margin-bottom: 10px; }
+  .sleep .s { color: #aab4c3; font-size: 1rem; line-height: 1.6; }
 </style>
 </head>
 <body>
+<div id="sleep" class="sleep" hidden><div><div class="z">🌙 절전 모드</div><div class="s" id="sleepMsg">근무시간 외에는 서버 조회를 멈춥니다</div></div></div>
 <header>
   <div class="brand">
     <div class="word">Aqara Life</div>
@@ -403,8 +409,32 @@ async function tick() {
     document.getElementById('conn').className = 'conn err';
   }
 }
-tick();
-setInterval(tick, 2000);
+// ------- 절전 스케줄 (무료 서버 월 750시간 절약) -------
+// 기본: 월~금 07:00~20:00 에만 서버를 조회. 그 외 시간엔 요청을 멈춰 서버가 자동으로 잠들게 한다.
+// 바꾸려면 주소 뒤에 ?active=07-20&days=1-5 (days: 0=일 … 6=토), 항상 켜려면 ?always=1
+const _q = new URLSearchParams(location.search);
+const _act = (_q.get('active') || '07-20').split('-').map(Number);
+const _days = (_q.get('days') || '1-5').split('-').map(Number);
+const _dn = ['일','월','화','수','목','금','토'];
+function isActiveNow() {
+  if (_q.get('always') === '1') return true;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, w = d.getDay();
+  const dayOk = _days.length === 2 ? (w >= _days[0] && w <= _days[1]) : true;
+  return dayOk && h >= _act[0] && h < _act[1];
+}
+let _sleeping = false;
+function setSleep(on) {
+  _sleeping = on;
+  const el = document.getElementById('sleep');
+  if (el) { el.hidden = !on; document.getElementById('sleepMsg').innerHTML = '근무시간 외에는 서버 조회를 멈춥니다<br>' + _dn[_days[0]] + '~' + _dn[_days[1]] + ' ' + String(_act[0]).padStart(2,'0') + ':00 ~ ' + String(_act[1]).padStart(2,'0') + ':00 자동 운영'; }
+  if (on) { document.getElementById('connText').textContent = '절전 중'; document.getElementById('conn').className = 'conn'; }
+}
+function loop() {
+  if (isActiveNow()) { if (_sleeping) setSleep(false); tick(); }
+  else if (!_sleeping) setSleep(true);
+}
+loop();
+setInterval(loop, 2000);
 
 // ------- 설정(매핑) -------
 async function openSettings() {

@@ -312,7 +312,26 @@ async function load() {
     render();
   } catch (e) { $('upd').textContent = '서버 연결 실패 — 잠시 후 다시 시도합니다'; }
 }
-load(); setInterval(load, 5000);
+// ------- 절전 스케줄 (무료 서버 월 750시간 절약) -------
+// 열 때는 항상 1회 조회. 자동 갱신(5초)은 월~금 07:00~20:00 에만. 그 외엔 새로고침으로 조회.
+// 변경: ?active=07-20&days=1-5 (days: 0=일 … 6=토), 항상 자동 갱신: ?always=1
+const _q = new URLSearchParams(location.search);
+const _act = (_q.get('active') || '07-20').split('-').map(Number);
+const _days = (_q.get('days') || '1-5').split('-').map(Number);
+function isActiveNow() {
+  if (_q.get('always') === '1') return true;
+  const d = new Date(), h = d.getHours() + d.getMinutes() / 60, w = d.getDay();
+  const dayOk = _days.length === 2 ? (w >= _days[0] && w <= _days[1]) : true;
+  return dayOk && h >= _act[0] && h < _act[1];
+}
+const _live = document.querySelector('.live'); const _liveText = _live ? _live.textContent : '';
+let _sleeping = false;
+function setSleep(on) {
+  _sleeping = on;
+  if (_live) { _live.textContent = on ? '절전 중 · 자동 갱신 꺼짐 (평일 ' + String(_act[0]).padStart(2,'0') + '~' + String(_act[1]).padStart(2,'0') + '시만) · 새로고침하면 최신 조회' : _liveText; _live.style.opacity = on ? '.6' : ''; }
+}
+load();
+setInterval(() => { if (isActiveNow()) { if (_sleeping) setSleep(false); load(); } else if (!_sleeping) setSleep(true); }, 5000);
 </script>
 </body>
 </html>
